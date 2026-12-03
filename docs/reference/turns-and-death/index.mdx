@@ -1,0 +1,198 @@
+---
+title: Turns and death
+sidebar_position: 1.5
+---
+
+# Turns and death
+
+At each step of a simulation, entities act one after the other. A **turn** is the moment when one entity acts. Some entities die on the way: a sheep is eaten, a farmer leaves the valley, a road is closed.
+
+This page explains how to give turns to entities, how to end the life of an entity, and what happens to an entity that is dead.
+
+## The example model
+
+The examples on this page use the Wolf Sheep Predation model (see [its page](/models/wolf-sheep-predation)). Sheep eat grass, wolves eat sheep, and both die when they have no energy left. To try the examples, open a Playground and execute:
+
+```smalltalk
+model := WSPModel new.
+model sheepWolvesGrass.
+(model @@ WSPSheep) size.     "100"
+```
+
+## Giving turns
+
+A control method says who acts during a step, and in which order. This one gives a turn to every sheep, then to every wolf, then to every cell:
+
+```smalltalk title="WSPModel"
+stepSheepWolvesGrass
+
+	<control>
+	self askAll: WSPSheep toDo: [ :each | each stepEatingGrass ].
+	self askAll: WSPWolf toDo: [ :each | each step ].
+	self askAll: self cells toDo: [ :each | each step ]
+```
+
+Three messages give turns:
+
+| Message | Who gets a turn |
+|---|---|
+| `askAll:toDo:` | Every entity, in random order |
+| `askInOrder:toDo:` | Every entity, in the order of the collection |
+| `askOneOf:toDo:` | One entity, picked at random. Nobody, if there is none to pick |
+
+- The first argument is a class or a collection of entities. A class includes its subclasses: `WSPAnimal` stands for all the sheep and all the wolves.
+- The second argument is what each entity does in its turn. It is a block, such as `[ :each | each step ]`, or the name of a message, such as `#step`.
+
+Use `askAll:toDo:` unless the order matters in your model. When the order is always the same, the first entities have an advantage: they always get the best grass. Use `askInOrder:toDo:` when the order is a part of the model, for example when the strongest wolves act first:
+
+```smalltalk
+model
+	askInOrder: ((model @@ WSPWolf) sorted: #energy descending)
+	toDo: #step.
+```
+
+The random order comes from the random seed of the simulation, so a simulation with the same seed gives the same results.
+
+### Only those that satisfy a condition
+
+Each message has a form with `satisfying:`, which takes a condition as its argument:
+
+```smalltalk
+model
+	askAll: WSPSheep
+	satisfying: [ :sheep | sheep energy < 5 ]
+	toDo: #die.
+```
+
+With `askAll:` and `askInOrder:`, the condition is checked when the turn of each entity comes, not when the loop starts. It takes into account what the entities before it have done.
+
+### Who gets no turn
+
+- **An entity that died before its turn.** For example, if animals fight and one kills another that is still waiting for its turn, the dead one doesn't act.
+- **An entity born during the loop.** It gets its first turn the next time you give turns.
+
+### Giving turns inside an entity
+
+An entity can give turns too, but only to a collection, such as its neighbours:
+
+```smalltalk
+wolf := (model @@ WSPWolf) first.
+wolf
+	askAll: (wolf cell occupantsOfClass: WSPSheep)
+	toDo: #move.
+```
+
+Only the model knows all the entities of a class, so only the model can take a class as the argument. When an entity needs to act on others that are far away, such as a government on all the farmers, give it their collection as an attribute.
+
+## Getting entities
+
+These messages, sent to the model, return entities:
+
+| Message | Returns |
+|---|---|
+| `@@`, as in `model @@ WSPAnimal` | The entities of a class and of its subclasses: the sheep and the wolves |
+| `entitiesOfClass:` | The entities of exactly this class: `model entitiesOfClass: WSPAnimal` is empty, because every animal is a sheep or a wolf |
+| `cells`, `agents`, `links`, `entities` | All the cells, all the agents, all the links, or everything |
+
+- They return only **living** entities.
+- Each time, they return a **new collection**, which doesn't change when entities die or are born afterwards. To count the sheep after a step, send the message again.
+
+Use these collections to measure things, for example with `size`, `select:` or `collect:`. To make entities act, use the messages that give turns: `do:` goes through every entity of the collection, including those that died since the loop started.
+
+## Ending a life
+
+To end the life of an entity, send `die` to it. Here with a new model:
+
+```smalltalk
+model := WSPModel new.
+model sheepWolvesGrass.
+sheep := (model @@ WSPSheep) first.
+patch := sheep cell.
+sheep die.
+(model @@ WSPSheep) size.     "99"
+```
+
+The entity leaves the model at once. It is no longer on the grid, nor in any of the collections above. What is connected to it stays alive, except links:
+
+| What dies | What happens to the rest |
+|---|---|
+| An agent | Its links die |
+| An aggregate | Its links die. Its cells stay |
+| A link | Its ends stay. It leaves its networks |
+| A network | Its links, and the networks it holds, stay |
+
+Cells can't die, because they make the grid: `patch die` raises an error. To show that a cell has changed, use an attribute, such as whether it has grass.
+
+### Write `^ self die`
+
+When an entity ends its own life, its method doesn't stop there. The expressions after `self die` are still executed, so a dead wolf could give birth. Write `^ self die`, which leaves the method:
+
+```smalltalk title="WSPWolf"
+step
+
+	<action>
+	self
+		move;
+		loseEnergy;
+		eatSheep.
+	energy <= 0 ifTrue: [ ^ self die ].
+	self reproduce
+```
+
+:::warning
+`^` leaves only the method it is written in. If `step` sends `loseEnergy`, and `loseEnergy` contains `^ self die`, then `step` continues. Either end the life of the entity in `step`, as above, or check `isDead` before you continue:
+
+```smalltalk
+self loseEnergy.
+self isDead ifTrue: [ ^ self ].
+self reproduce
+```
+:::
+
+### Doing more when an entity dies
+
+To add something to the death of your entities, redefine `die` in their class, and send `super die` first. For example, if your farmers own plots:
+
+```smalltalk title="Farmer"
+die
+
+	super die.
+	plots do: [ :plot | plot owner: nil ]
+```
+
+## After death
+
+A dead entity can still be in your own attributes and variables. It is an ordinary object, and you can read its attributes:
+
+```smalltalk
+sheep isDead.     "true"
+sheep energy.     "the energy it had when it died"
+sheep cell.       "nil: it is no longer on the grid"
+```
+
+When it is printed, its name ends with `(dead)`.
+
+If an entity keeps another one in an attribute from one step to the next, such as a wolf and the prey it follows, check that it is still alive before using it:
+
+```smalltalk
+prey isDead ifTrue: [ prey := nil ].
+```
+
+A dead entity can't come back. These expressions raise an error that says what is wrong:
+
+| You try to | Error |
+|---|---|
+| Put it on the grid, as in `sheep moveTo: patch` | *… (dead) cannot enter a cell* |
+| Connect it with a link | *… (dead) cannot be linked* |
+| Add a dead link or network to a network | *… (dead) cannot join a network* |
+| End its life again, as in `sheep die` | *… (dead) cannot die* |
+
+The `id` of a dead entity is not given to another entity during the same simulation, so you can follow an entity by its `id` in the data.
+
+## All the messages on this page
+
+| Sent to | Messages |
+|---|---|
+| Your model or any entity | `askAll:toDo:`, `askAll:satisfying:toDo:`, `askInOrder:toDo:`, `askInOrder:satisfying:toDo:`, `askOneOf:toDo:`, `askOneOf:satisfying:toDo:` |
+| Your model | `@@`, `entitiesOfClass:`, `cells`, `agents`, `links`, `entities` |
+| Any entity | `die`, `isDead` |

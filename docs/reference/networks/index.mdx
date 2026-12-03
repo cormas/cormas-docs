@@ -180,7 +180,8 @@ Some additions are refused at once, with an error that says why:
 | Add a network to itself, directly or through the networks it holds, as in `main add: basin` | Error: *… because a network cannot contain itself* |
 | Add a link or a network that is already a member | Nothing happens. It stays a member once |
 | Add a link or a network that is already in another network | Allowed. It belongs to both |
-| Add a link with a dead end or an end off the grid | Allowed |
+| Add a link with an end off the grid | Allowed |
+| Add a dead link or a dead network | Error: *… (dead) cannot join a network* |
 | `addChainOf: RISegment through: { a }` | Creates nothing, and returns an empty collection |
 | `addChainOf: RISegment through: { a. a }` | Error: *A link must connect two different entities*, as for any link |
 
@@ -215,8 +216,8 @@ A link or a network knows the networks it was added to. You can send these messa
 |---|---|
 | You send `remove:` to a network, as in `basin remove: creek` | The creek leaves the basin. It stays in the model, with its segments |
 | You send `remove:` with something that is not a direct member | Error: *… cannot be removed because it is not a direct member of …* |
-| You send `delete` to a network, as in `creek delete` | The creek is removed from the model and leaves the basin. Its segments stay in the model |
-| A link is deleted, or an end of it is removed from the model | It leaves every network it belongs to |
+| You send `die` to a network, as in `creek die` | The creek leaves the model and the basin. Its segments stay in the model |
+| A link dies, or an end of it dies | The link leaves every network it belongs to |
 | The last link leaves a network | The network stays, empty |
 | The simulation is initialized again | Networks are removed, like every other entity |
 
@@ -407,7 +408,7 @@ RIBasin >> povPollution
 
 | Sent to | Messages |
 |---|---|
-| A network | `add:`, `addAll:`, `addChainOf:through:`, `remove:`, `delete`, `members`, `links`, `entities`, `includes:`, `sources`, `sinks`, `terminals` |
+| A network | `add:`, `addAll:`, `addChainOf:through:`, `remove:`, `die`, `members`, `links`, `entities`, `includes:`, `sources`, `sinks`, `terminals` |
 | A link or a network | `networks`, `networksOfClass:`, `allNetworks` |
 | A cell, an agent or an aggregate | The 12 messages in [Accessing links and linked entities in a network](#accessing-links-and-linked-entities-in-a-network), and `wayTo:in:`, `wayTo:in:cost:`, `wayTo:in:constraint:`, `distanceTo:in:`, `distanceTo:in:cost:` |
 
