@@ -7,7 +7,7 @@ sidebar_position: 4
 
 The **workspace** is the folder on your computer that holds your Cormas models. Each model is a folder of the workspace, and that folder holds everything about the model: its code, its data, its screenshot and the files exported from its simulations. Cormas keeps each model folder up to date with the code in the image, so a model folder can be opened, zipped, emailed or put under version control at any moment.
 
-This page describes the workspace, model folders, the model list, examples, exports and backups. The versions of Cormas and of models are described in [Versions](../versions/index.mdx).
+This page describes the workspace, model folders, the libraries a model needs, the model list, installing a model from Git, examples, exports and backups. The versions of Cormas and of models are described in [Versions](../versions/index.mdx).
 
 ## The workspace folder
 
@@ -158,6 +158,69 @@ self folder / 'data' / 'map.csv'
 
 `folder` raises an error for a model that was not installed from the workspace.
 
+## Libraries
+
+A **library** is another Pharo project that a model needs, such as one that reads a file format. The baseline of the model declares its libraries. Cormas loads them with the model, together with the libraries that they need themselves.
+
+Cormas is not a library: do not declare it in the baseline. A model uses the Cormas of the image. If a baseline declares Cormas, Cormas ignores the declaration and says so.
+
+Do not declare a library that Pharo already contains either, such as Roassal: your model can use it directly. Cormas refuses to install a model that declares one, because it cannot tell which version is in the image.
+
+### Adding a library to a model
+
+Edit the method `baseline:` of the baseline of your model, in the System Browser, and choose **Manage it myself** when Cormas asks (see [The baseline](#the-baseline)). Declare the library with its repository, and add it to what your package requires. For example, the model Forest needs version `v1.2.0` of the library Weather:
+
+```smalltalk
+baseline: spec
+
+	<baseline>
+	spec for: #common do: [
+		spec
+			baseline: 'Weather'
+			with: [ spec repository: 'github://owner/weather:v1.2.0' ].
+		spec
+			package: 'Forest-Model'
+			with: [ spec requires: #( 'Weather' ) ];
+			package: 'Forest-Tests'
+			with: [ spec requires: #( 'Forest-Model' ) ] ]
+```
+
+`Weather` is the name of the baseline of the library, without `BaselineOf`. The end of the repository, after the colon, is a version: a tag, a branch or a commit.
+
+:::tip
+Declare a **tag**, such as `v1.2.0`, rather than a branch. A branch changes with time, so the same version of your model could be loaded with different code next year.
+:::
+
+Cormas then asks whether to download and load the library:
+
+- **Download**: loads the library, then the changes of the model.
+- **Not now**: the model stays in the image as it was, and is shown as Not saved until the library is loaded. Cormas asks again when the model list opens.
+
+Cormas asks the same when the baseline was changed outside the image, such as by a git pull. Removing a library from the baseline asks nothing, and the library stays in the image.
+
+### One version of each library
+
+An image holds only one version of a library. Cormas refuses to install a model that needs another version of a library than the one in the image, and says which versions are needed, and by which models. The image stays as it was. You can then:
+
+- uninstall the model that uses the other version, and remove its libraries;
+- or change the baseline of one of the models, so that both need the same version;
+- or use the two models in two images.
+
+When only one model uses a library, changing the version in the baseline of that model, or installing another version of that model, replaces the library.
+
+### Removing libraries
+
+When you uninstall a model, Cormas asks whether to remove the libraries that only this model used:
+
+- **Remove**: removes them from the image.
+- **Keep**: they stay in the image.
+
+Cormas never removes a library that was in the image before your models, or that another model or project needs. A library with changes that are not committed stays too, and Cormas says so.
+
+### A model as a library
+
+A model can need another model, declared in its baseline like any library. The other model is then a library: it is not in the workspace, and not in the model list. It cannot be installed from the workspace at the same time.
+
 ## The model list
 
 Choose Cormas > **Models** to open the model list. It shows your models, from `Models`, and the examples, from `Examples` and the catalog, in two separate lists. For the selected model, it shows its screenshot, its summary from `cormas.json`, its version, the Cormas it was made with, and what can be done with it. The model list also shows the version of Cormas and the workspace, and can change the workspace.
@@ -186,11 +249,11 @@ Each model is in one of the states below. A red state means that code in the ima
 ### What can be done with a model
 
 - **Simulate** an installed model, open a **sensitivity analysis** of it, or browse its code.
-- **Install** a model: Cormas loads it into the image from its folder. It refuses, and says why, when a package or a class of the model is already in the image. **Uninstall** backs up the code of the model, then removes it from the image; the folder stays as it is.
+- **Install** a model: Cormas loads it into the image from its folder. It refuses, and says why, when a package or a class of the model is already in the image. It loads the libraries of the model too (see [Libraries](#libraries)). **Uninstall** backs up the code of the model, then removes it from the image; the folder stays as it is.
 - **Download** an example of the catalog into `Examples`, and install it if you wish (see [Examples](#examples)). **Refresh** the examples to see new ones and get their new versions.
 - Choose another **version** of a model (see [Versions](../versions/index.mdx)).
 - **Rename** a model of yours (see [Renaming a model](#renaming-a-model)), or **export** it: Cormas zips its whole folder, as it is on disk. Examples cannot be renamed or exported, since they are read-only (see [Changing an example](#changing-an-example)).
-- **Create** a model (see [New model](#new-model)), or add one **from a zip**: Cormas unzips it into a new folder of `Models`, then installs it.
+- **Create** a model (see [New model](#new-model)), or **Load** one: **From zip…** unzips it into a new folder of `Models`, then installs it, and **From Git…** downloads it from its repository (see [Installing a model from Git](#installing-a-model-from-git)).
 - **Delete** a model: Cormas backs up its folder, uninstalls it, then deletes the folder.
 - Open the folder of a model, or of the workspace.
 
@@ -210,6 +273,69 @@ Cormas > **New model**, or the model list, creates a model. It takes:
 - **a class prefix**, the start of the names of its classes, such as `FF` for `FFModel` and `FFCell`. It is made of letters and digits, and starts with an uppercase letter. Cormas suggests one from the name. None of the classes it would create may already be in the image.
 
 Cormas says what is wrong with the name or the prefix before creating anything. It then creates the folder `Models/ForestFire` (see [A model folder](#a-model-folder)), with a model class, a cell class and a test class, and installs the model. The new folder is not a git repository.
+
+## Installing a model from Git
+
+A model published in a git repository, for example on GitHub, GitLab or Bitbucket, can be installed into your workspace. Its repository must be a model folder, with a `cormas.json` (see [A model folder](#a-model-folder)).
+
+In the model list, choose **Load** > **From Git…**. Paste the URL of the repository into **URL**, and the other fields are filled in. You can also fill in the other fields, and the URL is written for you.
+
+| Field | Content |
+|---|---|
+| **Protocol** | **HTTPS** for a public repository. **SSH** for a private one, with your SSH keys (see [Generate SSH keys](../../tutorials/hands-on-tutorials/publish-model-on-github/index.md#step-2-generate-ssh-keys)). |
+| **Host** | The site of the repository, such as `github.com`. |
+| **Owner** | The person or the organization the repository belongs to. |
+| **Repository** | The name of the repository. |
+| **Version** | A branch, a tag or a commit. It is optional: without it, Cormas installs the default branch, usually `main`. |
+
+The same can be done by executing an expression in a Playground. The version comes after the URL and a colon:
+
+```smalltalk
+CMWorkspace currentOrChoose
+	installModelFrom: 'https://github.com/owner/forest:v1.0.0'
+```
+
+### What you get
+
+| Version | Folder | Can it be changed? |
+|---|---|---|
+| A branch, or no version | `Models/forest` | Yes. It is a clone of the repository: commit, push and pull with git. |
+| A tag or a commit | `Models/forest v1.0.0` | No, it is read-only (see [Read-only versions](../versions/index.mdx#read-only-versions)). |
+
+When the model is already in your workspace, Cormas asks before changing anything:
+
+- If you install a branch and the model already has a folder that can be changed, or if you install a tag or a commit that already has its folder, **Replace** backs up the whole folder, then replaces it with the version from Git.
+- If another version of the model is installed from another folder, **Install** installs the new version in its place. The other folder is not changed.
+- **Cancel** changes nothing.
+
+### Explaining how to install your model
+
+To help others install your model, copy this section into the `README.md` of its repository. Replace `Forest`, `owner`, `forest` and `v1.0.0` by the name of your model, the owner and the name of the repository, and the latest tag:
+
+````markdown
+## How to install it
+
+1. [Install Cormas](https://cormas.org/download).
+2. In Cormas, open **Cormas > Models**, then choose **Load > From Git…**.
+3. Paste this into **URL**, then press **Install**:
+
+   ```
+   https://github.com/owner/forest:v1.0.0
+   ```
+
+Or execute this in a Playground (select it and press Ctrl+D, or Cmd+D on Mac):
+
+```smalltalk
+CMWorkspace currentOrChoose
+	installModelFrom: 'https://github.com/owner/forest:v1.0.0'
+```
+
+This installs Forest v1.0.0, which is read-only. To change the model, install its latest code: use the same URL without `:v1.0.0`.
+````
+
+:::note
+Loading a model with a Metacello script is not recommended. The script still works, but the model is loaded outside the workspace: it is not in the model list, its changes are not saved in a model folder, and `folder` raises an error.
+:::
 
 ## Examples
 
@@ -231,17 +357,18 @@ After downloading the catalog, **Refresh** brings every downloaded example to th
 
 ### Changing an example
 
-Feel free to change an example: it is the best way to learn how it works. Changing it makes it **yours**. At the first change, Cormas offers to make your own copy of the example in `Models`, and the original example stays in `Examples`, as it was:
+Feel free to change an example: it is the best way to learn how it works. Examples are read-only, so at the first change Cormas asks what to do. The original example stays in `Examples`, as it was:
 
-- **Yes**: Cormas copies the example folder, its git history included, to `Models` (as `Firefighters`, or `Firefighters 2` if that name is taken), uses your copy from then on, and saves the change there. Play with it as much as you like: it is a model of yours, like any other.
-- **No**: the change is undone, and the example stays as it was.
+- **Create a copy in Models**: Cormas copies the example folder, without its git history, to `Models` (as `Firefighters`, or `Firefighters 2` if that name is taken), uses your copy from then on, and saves the change there. Play with it as much as you like: it is a model of yours, like any other.
+- **Check out latest dev in Models**: to contribute to the example. Cormas downloads its latest development version into `Models`, with git, and uses it from then on. The change you just made is not kept.
+- **Cancel**: the change is undone, and the example stays as it was.
 
 The original stays in `Examples` so that it can be updated by the Cormas team, and installed again at any time, exactly as they made it.
 
 To share your changes with the Cormas team, so that they become part of the example:
 
-- with git and GitHub, open a pull request on the repository of the example: your copy is a clone of it, with its history;
-- without git, zip the folder of your copy with **Export…**, and send it to us by email (see [Community](../../community/index.md)). The git history inside the zip shows us what you changed.
+- with git and GitHub, choose **Check out latest dev in Models**, make your changes there, and open a pull request on the repository of the example;
+- without git, zip the folder of your copy with **Export…**, and send it to us by email (see [Community](../../community/index.md)).
 
 ## Exports
 
@@ -257,7 +384,7 @@ A model that was not installed from the workspace has no `output` folder, so Cor
 
 ## Backups
 
-Before Cormas removes or replaces any code, it zips it into `Backups`. This happens when a model is reloaded from its folder, uninstalled, deleted, migrated to a new version of Cormas, or switched to another of its versions, when an example is updated, when a change is undone, and when the image changes to another workspace.
+Before Cormas removes or replaces any code, it zips it into `Backups`. This happens when a model is reloaded from its folder, uninstalled, deleted, migrated to a new version of Cormas, or switched to another of its versions, when its folder is replaced by a version from Git, when an example is updated, when a change is undone, and when the image changes to another workspace.
 
 The name of a backup says what it holds and when it was made:
 
@@ -273,7 +400,7 @@ A backup has the layout of a model folder. To restore it, unzip it into `Models`
 
 ## Git
 
-A model folder is a normal git project, and git is never required. Cormas never runs git commands, and never creates repositories, branches, commits or tags. The versions of a model are its git tags (see [Versions of your models](../versions/index.mdx#versions-of-your-models)).
+A model folder is a normal git project, and git is never required. Cormas downloads a repository when you ask for it, but never creates repositories, branches, commits or tags of your models. The versions of a model are its git tags (see [Versions of your models](../versions/index.mdx#versions-of-your-models)).
 
 When the folder of an installed model is a git repository, Cormas registers it with Iceberg, the git tool of Pharo, when the model list opens. Commits can then be made from the image. After a git operation made in Iceberg, Cormas reloads the model from its folder. After a git operation made outside the image, such as a pull, close the model list and open it again.
 
